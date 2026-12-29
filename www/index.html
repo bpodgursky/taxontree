@@ -3,6 +3,7 @@
 <html lang="en">
 
 <head>
+  <meta charset="utf-8">
   <title>Taxon Tree</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
@@ -72,49 +73,42 @@
 
 <script>
 
+  //  The tree is static files; see data/build_tree.py for the format
+  var FILES = 4096;
+  var ranks, sources;
+  var records = {};
+
+  function addRecord(r, parentId) {
+    var source = sources[r[3]] || [];
+    return records[r[0]] = {
+      id: r[0],
+      parentId: parentId,
+      name: r[1],
+      rank: ranks[r[2]],
+      sourceDatabase: source[0],
+      databaseAuthors: source[1],
+      commonName: r[4]
+    };
+  }
+
   var graph = new BackedBiGraph(
       function (id, callback) {
-        $.ajax({
-          type: 'GET',
-          dataType: 'html',
-          url: "expand_taxon",
-          data: {
-            taxon_id: id
-          },
-          success: function (response) {
-            var data = JSON.parse(response);
-            callback(data.parents, data.children);
-          }
+        $.getJSON("tree/" + (id % FILES) + ".json", function (file) {
+          var parent = records[records[id].parentId];
+          var children = (file[id] || []).map(function (r) {
+            return addRecord(r, id);
+          });
+          callback(parent ? [parent] : [], children);
         });
       },
       function (id, callback) {
-        $.ajax({
-          type: 'GET',
-          dataType: 'html',
-          url: "find_taxon",
-          data: {
-            taxon_id: id
-          },
-          success: function (response) {
-            callback(JSON.parse(response));
-          }
-        })
+        callback(records[id]);
       },
       function (id, callback) {
-        $.ajax({
-          type: 'GET',
-          dataType: 'html',
-          url: "detail_taxon",
-          data: {
-            taxon_id: id
-          },
-          success: function (response) {
-            callback(JSON.parse(response));
-          }
-        })
+        callback(records[id]);
       },
       function (record) {
-        return record.taxonRecord.id.value;
+        return record.id;
       },
       renderGraph
   );
@@ -156,7 +150,7 @@
   function buildLabel(node, expanded) {
     return $("<div class='node-label'></div>")
         .append($("<div class='sci-name-element'></div>")
-            .append(node.scientificNameElementRecord.name_element))
+            .append(node.name))
         .append($("<div class='expand-toggle'></div>")
             .append($("<img src=''>")
                 .attr('src', getImg(expanded))
@@ -200,11 +194,11 @@
 
       var detail = diff.selected.detail;
 
-      $("#tx_name").text(pad(detail.scientificNameElementRecord.name_element));
-      $("#tx_rank").text(pad(detail.taxonomicRank.rank));
-      $("#tx_common_name").text(pad(detail.commonNameElementRecord.name));
-      $("#tx_source_database").text(pad(detail.sourceDatabase.abbreviated_name));
-      $("#tx_database_authors").text(pad(detail.sourceDatabase.authors_and_editors));
+      $("#tx_name").text(pad(detail.name));
+      $("#tx_rank").text(pad(detail.rank));
+      $("#tx_common_name").text(pad(detail.commonName));
+      $("#tx_source_database").text(pad(detail.sourceDatabase));
+      $("#tx_database_authors").text(pad(detail.databaseAuthors));
 
     }
 
@@ -245,14 +239,13 @@
 
   }
 
-  graph.insert(22032961);
-  graph.insert(22032971);
-  graph.insert(22033030);
-  graph.insert(22033098);
-  graph.insert(22033121);
-  graph.insert(22033306);
-  graph.insert(22035319);
-  graph.insert(22036962);
+  $.getJSON("tree/index.json", function (index) {
+    ranks = index.ranks;
+    sources = index.sources;
+    index.roots.forEach(function (r) {
+      graph.insert(addRecord(r, null).id);
+    });
+  });
 
 </script>
 
